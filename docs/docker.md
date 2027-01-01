@@ -56,9 +56,7 @@ Configuration is supplied through `-e`; Docker's `--env-file` is optional, not r
 
 **Keep stdio for a local client launching the container.** It has no listening server, authentication setup, or additional service lifecycle. The client starts the container and communicates over Docker's stdin/stdout pipes.
 
-**Use Streamable HTTP for an independently running or remote service.** That would require an additional server transport, authentication/authorization, TLS or a trusted reverse proxy, and coordination of multiple clients controlling one scope. Publishing Docker ports alone does not convert a stdio server to HTTP.
-
-This image intentionally remains stdio-only. Docker does not itself make HTTP a better choice, and sharing a physical instrument between clients needs explicit coordination beyond simply switching transports.
+**Use Streamable HTTP for an independently running or remote service.** Run the image with `--http` behind Cloudflare Tunnel and Access, as described in [HTTP through Cloudflare Tunnel](cloudflare-tunnel.md). HTTP mode requires authentication settings and queues tool calls from all clients. Publishing Docker ports on the default stdio server does not convert it to HTTP.
 
 ## Container Tests
 

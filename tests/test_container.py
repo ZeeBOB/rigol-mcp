@@ -54,6 +54,13 @@ print(json.dumps({
     assert not {"pytest", "uv", "hatchling", "pyusb", "libusb-package", "typer", "pypdf"} & set(runtime["packages"])
 
 
+def test_container_http_mode_requires_authentication():
+    result = subprocess.run(["docker", "run", *RUN_FLAGS, IMAGE, "--http"],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "HTTP mode requires" in result.stderr
+
+
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
 async def test_container_stdio_protocol(mode):
     parameters = StdioServerParameters(command="docker", args=["run", "-i", *RUN_FLAGS, IMAGE])

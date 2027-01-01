@@ -1,10 +1,13 @@
 """Rigol DS1000Z MCP server."""
 
+import argparse
 import base64
 import json
 import os
 import secrets
+from collections.abc import Callable
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 
@@ -18,6 +21,7 @@ from dotenv import load_dotenv
 # the MCP client's `env` block) take precedence and are not overridden.
 load_dotenv()
 
+import anyio
 import mcp_types as types
 import pyvisa
 from jsonschema import ValidationError, validate
@@ -85,7 +89,17 @@ async def _handle_call_tool(
             raise ValueError(f"Unknown tool: {params.name}")
         arguments = params.arguments or {}
         validate(arguments, tool.input_schema)
-        content = _bounded_content(await call_tool(params.name, arguments))
+        if params.name in _OFFLINE_TOOLS:
+            content = _bounded_content(await call_tool(params.name, arguments))
+        else:
+            # Some tools use the instrument several times. Hold the lock for the whole
+            # tool so that concurrent clients cannot change settings part-way through.
+            async with _tool_lock:
+                content = _bounded_content(await call_tool(params.name, arguments))
+        if _link_builder is not None and params.name not in _OFFLINE_TOOLS:
+            links = _link_builder([b.text for b in content if isinstance(b, types.TextContent)])
+            if links:
+                content.append(types.TextContent(type="text", text="Download (sign-in required):\n" + "\n".join(links)))
         _audit_event(params.name, arguments, "success")
         return types.CallToolResult(content=content)
     except ValidationError as exc:
@@ -129,6 +143,23 @@ server = Server(
 
 # Serialises all VISA operations — the underlying TCP socket is not thread/async safe.
 _scope_lock = asyncio.Lock()
+# Serialises whole tool calls; _scope_lock alone only covers one instrument operation.
+_tool_lock = asyncio.Lock()
+_OFFLINE_TOOLS = {"read_capture", "scpi_catalog"}
+
+# Set by configure_http; stdio keeps the defaults.
+_max_acquire_s: float | None = None
+_link_builder: Callable[[list[str]], list[str]] | None = None
+
+
+def configure_http(max_acquire_s: float | None,
+                   link_builder: Callable[[list[str]], list[str]] | None) -> None:
+    """Apply limits and file links that only make sense for remote clients."""
+    global _max_acquire_s, _link_builder
+    _max_acquire_s = max_acquire_s
+    _link_builder = link_builder
+
+
 _last_call_time: float = 0.0
 _MIN_INTERVAL = 0.1          # 100 ms minimum between SCPI operations
 _POST_SCREENSHOT_DELAY = 2.0 # scope needs recovery time after large display transfer
@@ -256,6 +287,10 @@ def _dangerous_scpi_write(arguments: dict) -> str | None:
     return None
 
 
+def _with_scope(fn, *args, **kwargs):
+    return fn(get_scope(), *args, **kwargs)
+
+
 async def _call(fn, *args, _attempts=None, **kwargs):
     """Call fn(scope, *args, **kwargs) with the cached connection.
 
@@ -272,7 +307,12 @@ async def _call(fn, *args, _attempts=None, **kwargs):
         try:
             for attempt in range(1, attempts + 1):
                 try:
-                    return fn(get_scope(), *args, **kwargs)
+                    # Instrument I/O blocks, so it runs in a thread to keep the event loop
+                    # free. A cancelled call waits for that thread, so the lock is never
+                    # released while the instrument is still in use.
+                    return await anyio.to_thread.run_sync(
+                        partial(_with_scope, fn, *args, **kwargs)
+                    )
                 except BlockReadError:
                     invalidate_scope()
                     raise
@@ -622,7 +662,7 @@ async def list_tools() -> list[types.Tool]:
                 "channels": {"type": "array", "items": {
                     "type": "string", "enum": ["CHAN1", "CHAN2", "CHAN3", "CHAN4", "MATH1", "MATH2", "MATH3", "MATH4"],
                 }, "minItems": 1, "maxItems": 4, "uniqueItems": True},
-                "timeout_s": {"type": "number", "minimum": 0.1, "maximum": 300, "default": 10},
+                "timeout_s": {"type": "number", "minimum": 0.1, "maximum": _max_acquire_s or 300, "default": 10},
                 "poll_interval_s": {"type": "number", "minimum": 0.01, "maximum": 1, "default": 0.1},
                 "label": {"type": "string", "maxLength": 120},
                 "peak_count": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
@@ -1325,8 +1365,15 @@ async def call_tool(name: str, arguments: dict) -> list[types.ContentBlock]:
     raise ValueError(f"Unknown tool: {name}")
 
 
-def main() -> None:
-    asyncio.run(_run())
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="rigol-mcp", description="MCP server for Rigol oscilloscopes")
+    parser.add_argument("--http", action="store_true",
+                        help="serve Streamable HTTP for Cloudflare Tunnel instead of stdio")
+    if parser.parse_args(argv).http:
+        from rigol_mcp.http_server import run_http
+        run_http()
+    else:
+        asyncio.run(_run())
 
 
 async def _run() -> None:

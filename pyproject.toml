@@ -9,7 +9,11 @@ description = "MCP server for Rigol DS1000Z and DHO oscilloscopes over LAN/TCPIP
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2.2.0,<3",
+    "anyio>=4.5",
     "jsonschema>=4.20.0",
+    "pyjwt[crypto]>=2.10",
+    "starlette>=0.48",
+    "uvicorn>=0.31",
     "pyvisa>=1.14.0",
     "pyvisa-py>=0.7.0",
     "python-dotenv>=1.0.0",  # load configuration from a local .env file

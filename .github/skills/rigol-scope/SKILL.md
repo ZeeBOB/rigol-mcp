@@ -16,7 +16,8 @@ The repository's [MCP configuration](../../../.vscode/mcp.json) runs
 is also supported on Windows, Linux and macOS; see the
 [Docker setup](../../../docs/docker.md) for build and MCP configuration instructions.
 Determine the runtime from the configured command, not the host OS.
-MCP uses stdio; the server
+MCP uses stdio, or HTTP through
+[Cloudflare Tunnel](../../../docs/cloudflare-tunnel.md); the server
 connects to the instrument at `RIGOL_IP` over LAN/TCP port 5555. Unrestricted
 `send_raw` is disabled by default with `RIGOL_ENABLE_SEND_RAW=0`.
 

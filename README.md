@@ -1,6 +1,6 @@
 # rigol-mcp
 
-A standards-based [Model Context Protocol](https://modelcontextprotocol.io/) server for controlling a Rigol oscilloscope over LAN/TCPIP. Any MCP client supporting stdio can discover its tools, configure the instrument, take measurements and retrieve captures. No particular agent or client is required.
+A standards-based [Model Context Protocol](https://modelcontextprotocol.io/) server for controlling a Rigol oscilloscope over LAN/TCPIP. Any MCP client supporting stdio, or Streamable HTTP through [Cloudflare Tunnel](docs/cloudflare-tunnel.md), can discover its tools, configure the instrument, take measurements and retrieve captures. No particular agent or client is required.
 
 ![Scope](media/example.png)
 
@@ -13,7 +13,7 @@ Existing DS1000Z/MSO1000Z and DHO924S convenience-tool support is retained separ
 ## Requirements
 
 - A supported scope reachable over Ethernet on TCP port **5555**.
-- An MCP client that can launch a stdio server.
+- An MCP client that can launch a stdio server, or connect to a remote HTTP server.
 - Docker, or Apple's `container` runtime on Apple silicon, installed and running
   with its CLI available to the MCP client.
 
@@ -151,6 +151,10 @@ Choose one runtime and place its configuration in `.vscode/mcp.json`. Do not add
 ```
 
 Edit `env.RIGOL_IP` for your scope. The included [.vscode/mcp.json](.vscode/mcp.json) contains both working definitions for repository development, but a normal client setup should use only the selected runtime. Clients that use an `mcpServers` section can adapt the chosen process entry to their configuration format. See [Docker MCP client configuration](docs/docker.md#mcp-client-configuration) or [Apple Container setup](docs/apple-container.md) for prerequisites.
+
+### Remote Access over HTTP
+
+Run the same image with `--http` to serve Streamable HTTP behind Cloudflare Tunnel and Access, for example as a Claude custom connector. See [HTTP through Cloudflare Tunnel](docs/cloudflare-tunnel.md).
 
 ## Discover Before Acting
 

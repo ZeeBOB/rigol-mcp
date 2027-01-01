@@ -8,6 +8,7 @@ canned responses, so the SCPI/transport logic can be exercised deterministically
 import pytest
 
 from rigol_mcp import scope as scope_mod
+from rigol_mcp import server as srv
 
 
 def make_block(payload: bytes, ndigits: int = 9) -> bytes:
@@ -116,7 +117,9 @@ def clean_env_and_cache(monkeypatch):
     scope_mod._rm = None
     scope_mod._scope = None
     scope_mod._driver = None
+    srv.configure_http(None, None)
     yield
+    srv.configure_http(None, None)
     scope_mod._rm = None
     scope_mod._scope = None
     scope_mod._driver = None

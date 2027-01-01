@@ -1,0 +1,47 @@
+# HTTP mode behind Cloudflare Tunnel. Setup: docs/cloudflare-tunnel.md
+# No ports are published: cloudflared is the only way in.
+name: rigol-mcp
+
+services:
+  rigol-mcp:
+    build: .
+    image: rigol-mcp:local
+    command: ["--http"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      RIGOL_IP: ${RIGOL_IP:?Set RIGOL_IP in .env}
+      RIGOL_HTTP_HOST: 0.0.0.0
+      RIGOL_HTTP_PORT: "8000"
+      RIGOL_PUBLIC_HOST: ${RIGOL_PUBLIC_HOST:?Set RIGOL_PUBLIC_HOST in .env}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?Set CF_ACCESS_TEAM_DOMAIN in .env}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?Set CF_ACCESS_AUD in .env}
+      RIGOL_ALLOWED_EMAILS: ${RIGOL_ALLOWED_EMAILS:-}
+      RIGOL_HTTP_MAX_ACQUIRE_S: ${RIGOL_HTTP_MAX_ACQUIRE_S:-90}
+      RIGOL_ENABLE_SEND_RAW: "0"
+    volumes: ["rigol-mcp-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on:
+      rigol-mcp:
+        condition: service_healthy
+
+volumes:
+  rigol-mcp-data:
+    name: rigol-mcp-data
